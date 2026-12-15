@@ -54,6 +54,14 @@ class AppTheme {
   static const BorderRadius _radiusMd = BorderRadius.all(Radius.circular(14));
   static const BorderRadius _radiusLg = BorderRadius.all(Radius.circular(18));
 
+  static const PageTransitionsTheme _pageTransitionsTheme = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+    },
+  );
+
   // ── LIGHT THEME ───────────────────────────────────────────────────────────
   static ThemeData get light {
     const cs = ColorScheme.light(
@@ -78,6 +86,7 @@ class AppTheme {
       scaffoldBackgroundColor: Colors.transparent,
       fontFamily: _fontFamily,
       dividerColor: AppColors.lightDivider,
+      pageTransitionsTheme: _pageTransitionsTheme,
 
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -292,6 +301,7 @@ class AppTheme {
       scaffoldBackgroundColor: Colors.transparent,
       fontFamily: _fontFamily,
       dividerColor: AppColors.darkDivider,
+      pageTransitionsTheme: _pageTransitionsTheme,
 
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,

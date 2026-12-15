@@ -5,11 +5,11 @@ import 'package:video_player/video_player.dart';
 import '../../../shared/models/post_model.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import '../../../core/karma/karma_service.dart';
 
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/services/nsfw_detection_service.dart';
 
 import '../../navigation/screens/bottom_nav_screen.dart';
@@ -280,20 +280,26 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             _selectedType == PostType.video ||
             _selectedMediaFile!.path.toLowerCase().endsWith('.mp4');
         final folder = isVid ? 'posts/videos' : 'posts/images';
-        final ext = isVid ? 'mp4' : 'jpg';
-        final ref =
-            FirebaseStorage.instance.ref('$folder/${user.uid}_$ts.$ext');
-        final task = await ref.putFile(_selectedMediaFile!).whenComplete(() {});
-        if (task.state != TaskState.success) throw Exception('Upload failed');
-        mediaUrl = await ref.getDownloadURL();
+        final uploadResult = isVid
+            ? await MediaService.instance.uploadVideo(
+                _selectedMediaFile!,
+                folder: folder,
+                publicId: '${user.uid}_$ts',
+              )
+            : await MediaService.instance.uploadImage(
+                _selectedMediaFile!,
+                folder: folder,
+                publicId: '${user.uid}_$ts',
+              );
+        mediaUrl = uploadResult.secureUrl;
 
         if (isVid && _videoThumbnailFile != null) {
-          final thumbRef = FirebaseStorage.instance
-              .ref('posts/thumbnails/${user.uid}_$ts.jpg');
-          final thumbTask = await thumbRef.putFile(_videoThumbnailFile!).whenComplete(() {});
-          if (thumbTask.state == TaskState.success) {
-            videoThumbnailUrl = await thumbRef.getDownloadURL();
-          }
+          final thumbResult = await MediaService.instance.uploadImage(
+            _videoThumbnailFile!,
+            folder: 'posts/thumbnails',
+            publicId: '${user.uid}_$ts',
+          );
+          videoThumbnailUrl = thumbResult.secureUrl;
         }
       }
 
@@ -445,7 +451,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             if (Navigator.of(context).canPop()) {
               await Navigator.of(context).maybePop();
             } else {
-              BottomNavScreen.switchToTab(0);
+              BottomNavScreen.switchToHome();
             }
           },
         ),

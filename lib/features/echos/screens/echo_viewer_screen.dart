@@ -6,8 +6,8 @@ import 'package:video_player/video_player.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/media_service.dart';
 import '../../../shared/models/post_model.dart';
 import '../../../shared/widgets/custom_avatar.dart';
 import '../../../shared/widgets/live_username.dart';
@@ -467,9 +467,12 @@ class _EchoPlayerItemState extends State<_EchoPlayerItem>
 
     try {
       final ts = DateTime.now().millisecondsSinceEpoch;
-      final ref = FirebaseStorage.instance.ref('posts/thumbnails/edit_${widget.post.id}_$ts.jpg');
-      await ref.putFile(File(file.path));
-      final url = await ref.getDownloadURL();
+      final result = await MediaService.instance.uploadImage(
+        File(file.path),
+        folder: 'posts/thumbnails',
+        publicId: 'edit_${widget.post.id}_$ts',
+      );
+      final url = result.secureUrl;
 
       await FirebaseFirestore.instance
           .collection('posts')

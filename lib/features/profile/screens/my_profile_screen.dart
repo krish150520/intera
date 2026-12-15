@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../../core/constants/strings.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/post_model.dart';
@@ -1110,8 +1111,12 @@ class _ProfileContentList extends StatelessWidget {
             onPressed: () async {
               Navigator.pop(dialogCtx);
               try {
-                if (mediaUrl != null && mediaUrl.isNotEmpty && mediaUrl.contains('firebase')) {
-                  try { await FirebaseStorage.instance.refFromURL(mediaUrl).delete(); } catch (_) {}
+                if (mediaUrl != null && mediaUrl.isNotEmpty) {
+                  if (mediaUrl.contains('firebase')) {
+                    try { await FirebaseStorage.instance.refFromURL(mediaUrl).delete(); } catch (_) {}
+                  } else {
+                    try { await MediaService.instance.deleteMedia(url: mediaUrl); } catch (_) {}
+                  }
                 }
                 await FirebaseFirestore.instance.collection('posts').doc(docId).delete();
                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post removed.'), behavior: SnackBarBehavior.floating));

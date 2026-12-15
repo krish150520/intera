@@ -6,10 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import '../../../shared/models/post_model.dart';
 import '../../../core/karma/karma_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/services/nsfw_detection_service.dart';
 
 class CreateHelpPostScreen extends StatefulWidget {
@@ -248,20 +248,26 @@ class _CreateHelpPostScreenState extends State<CreateHelpPostScreen> {
         final isVid = _isVideoMedia ||
             _selectedMediaFile!.path.toLowerCase().endsWith('.mp4');
         final folder = isVid ? 'posts/videos' : 'posts/images';
-        final ext = isVid ? 'mp4' : 'jpg';
-        final ref =
-            FirebaseStorage.instance.ref('$folder/${user.uid}_$ts.$ext');
-        final task = await ref.putFile(_selectedMediaFile!).whenComplete(() {});
-        if (task.state != TaskState.success) throw Exception('Upload failed');
-        mediaUrl = await ref.getDownloadURL();
+        final uploadResult = isVid
+            ? await MediaService.instance.uploadVideo(
+                _selectedMediaFile!,
+                folder: folder,
+                publicId: '${user.uid}_$ts',
+              )
+            : await MediaService.instance.uploadImage(
+                _selectedMediaFile!,
+                folder: folder,
+                publicId: '${user.uid}_$ts',
+              );
+        mediaUrl = uploadResult.secureUrl;
 
         if (isVid && _videoThumbnailFile != null) {
-          final thumbRef = FirebaseStorage.instance
-              .ref('posts/thumbnails/${user.uid}_$ts.jpg');
-          final thumbTask = await thumbRef.putFile(_videoThumbnailFile!).whenComplete(() {});
-          if (thumbTask.state == TaskState.success) {
-            videoThumbnailUrl = await thumbRef.getDownloadURL();
-          }
+          final thumbResult = await MediaService.instance.uploadImage(
+            _videoThumbnailFile!,
+            folder: 'posts/thumbnails',
+            publicId: '${user.uid}_$ts',
+          );
+          videoThumbnailUrl = thumbResult.secureUrl;
         }
       }
 

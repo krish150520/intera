@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import '../../../core/services/media_service.dart';
 
 /// Chat mode that controls who can send messages in a community chatroom.
 ///
@@ -63,10 +63,9 @@ enum CommunityChatMode {
   }
 }
 
-/// Handles all Firestore + Storage operations for community group chat.
+/// Handles all Firestore + media operations for community group chat.
 class CommunityChatService {
   static final _db = FirebaseFirestore.instance;
-  static final _storage = FirebaseStorage.instance;
 
   static String? get _myUid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -159,17 +158,12 @@ class CommunityChatService {
         .doc()
         .id;
 
-    final storageRef = _storage
-        .ref()
-        .child('community_chat')
-        .child(communityId)
-        .child('$msgId.jpg');
-
-    final uploadTask = await storageRef.putFile(
+    final uploadResult = await MediaService.instance.uploadImage(
       imageFile,
-      SettableMetadata(contentType: 'image/jpeg'),
+      folder: 'community_chat/$communityId',
+      publicId: msgId,
     );
-    final imageUrl = await uploadTask.ref.getDownloadURL();
+    final imageUrl = uploadResult.secureUrl;
 
     await _db
         .collection('communities')

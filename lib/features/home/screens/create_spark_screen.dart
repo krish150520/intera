@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/services/nsfw_detection_service.dart';
 import '../../../core/services/permission_service.dart';
 
@@ -515,13 +515,20 @@ class _CreateSparkScreenState extends State<CreateSparkScreen>
         for (int i = 0; i < _selectedFiles.length; i++) {
           final file = _selectedFiles[i];
           final isVideo = _isVideos[i];
-          final storageRef = FirebaseStorage.instance
-              .ref()
-              .child('stories')
-              .child(
-                  '${user.uid}_${DateTime.now().millisecondsSinceEpoch}_$i.${isVideo ? 'mp4' : 'jpg'}');
-          final uploadTask = await storageRef.putFile(file);
-          final downloadUrl = await uploadTask.ref.getDownloadURL();
+          final publicId =
+              '${user.uid}_${DateTime.now().millisecondsSinceEpoch}_$i';
+          final uploadResult = isVideo
+              ? await MediaService.instance.uploadVideo(
+                  file,
+                  folder: 'stories',
+                  publicId: publicId,
+                )
+              : await MediaService.instance.uploadImage(
+                  file,
+                  folder: 'stories',
+                  publicId: publicId,
+                );
+          final downloadUrl = uploadResult.secureUrl;
           await FirebaseFirestore.instance.collection('stories').add({
             'authorId': user.uid,
             'authorName': authorName,

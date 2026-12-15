@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
+import '../../../core/services/media_service.dart';
 import '../../../core/services/notification_service.dart';
 
 /// Who can message whom, and what state a new thread starts in:
@@ -14,10 +14,9 @@ import '../../../core/services/notification_service.dart';
 ///   at which point it flips to 'active' for both sides.
 enum ConversationAccess { active, pending }
 
-/// Handles all Firestore + Storage operations for 1-on-1 messaging.
+/// Handles all Firestore + media operations for 1-on-1 messaging.
 class MessagingService {
   final _db = FirebaseFirestore.instance;
-  final _storage = FirebaseStorage.instance;
 
   String? get _myUid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -309,14 +308,13 @@ class MessagingService {
     final requestedBy = convoData?['requestedBy'];
     final shouldAutoAccept = isPending && requestedBy != myUid;
 
-    // Upload image to Storage first
-    final storageRef = _storage
-        .ref()
-        .child('chat_images')
-        .child(conversationId)
-        .child('${msgRef.id}.jpg');
-    final uploadTask = await storageRef.putFile(imageFile);
-    final imageUrl = await uploadTask.ref.getDownloadURL();
+    // Upload image via backend MediaService
+    final uploadResult = await MediaService.instance.uploadImage(
+      imageFile,
+      folder: 'chat_images/$conversationId',
+      publicId: msgRef.id,
+    );
+    final imageUrl = uploadResult.secureUrl;
 
     final batch = _db.batch();
     batch.set(msgRef, {

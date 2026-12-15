@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/theme/colors.dart';
 import '../../../shared/widgets/custom_avatar.dart';
 import '../../../shared/widgets/custom_button.dart';
@@ -266,15 +267,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       String? finalAvatarUrl = _currentAvatarUrl;
 
-      // 1. Storage Pipeline: Process profile photo uploads if a new file is staged
+      // 1. Media Pipeline: Process profile photo uploads if a new file is staged
       if (_selectedImageFile != null) {
-        step = "Uploading profile image to Storage";
-        final storageRef = FirebaseStorage.instance
-            .ref()
-            .child('profile_pictures/${user.uid}/avatar.jpg');
-        final uploadTask = storageRef.putFile(_selectedImageFile!);
-        final snapshot = await uploadTask;
-        finalAvatarUrl = await snapshot.ref.getDownloadURL();
+        step = "Uploading profile image";
+        final uploadResult = await MediaService.instance.uploadImage(
+          _selectedImageFile!,
+          folder: 'profile_pictures/${user.uid}',
+          publicId: 'avatar_${DateTime.now().millisecondsSinceEpoch}',
+        );
+        finalAvatarUrl = uploadResult.secureUrl;
 
         // Sync with local core FirebaseAuth instance profile settings state
         step = "Syncing profile image URL to Firebase Auth";

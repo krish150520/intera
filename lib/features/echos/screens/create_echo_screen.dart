@@ -5,13 +5,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../shared/models/post_model.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/services/nsfw_detection_service.dart';
 import '../../navigation/screens/bottom_nav_screen.dart';
 import 'create_audio_screen.dart';
@@ -217,24 +217,22 @@ class _CreateEchoScreenState extends State<CreateEchoScreen>
     try {
       final ts = DateTime.now().millisecondsSinceEpoch;
 
-      final videoRef =
-          FirebaseStorage.instance.ref('posts/videos/${user.uid}_$ts.mp4');
-      final videoTask =
-          await videoRef.putFile(_selectedVideoFile!).whenComplete(() {});
-      if (videoTask.state != TaskState.success)
-        throw Exception('Video upload failed');
-      final videoUrl = await videoRef.getDownloadURL();
+      final videoResult = await MediaService.instance.uploadVideo(
+        _selectedVideoFile!,
+        folder: 'posts/videos',
+        publicId: '${user.uid}_$ts',
+      );
+      final videoUrl = videoResult.secureUrl;
 
       String? thumbnailUrl;
       final thumbnailToUpload = _customThumbnailFile ?? _autoThumbnailFile;
       if (thumbnailToUpload != null) {
-        final thumbRef = FirebaseStorage.instance
-            .ref('posts/thumbnails/${user.uid}_$ts.jpg');
-        final thumbTask =
-            await thumbRef.putFile(thumbnailToUpload).whenComplete(() {});
-        if (thumbTask.state == TaskState.success) {
-          thumbnailUrl = await thumbRef.getDownloadURL();
-        }
+        final thumbResult = await MediaService.instance.uploadImage(
+          thumbnailToUpload,
+          folder: 'posts/thumbnails',
+          publicId: '${user.uid}_$ts',
+        );
+        thumbnailUrl = thumbResult.secureUrl;
       }
 
       final userDoc = await FirebaseFirestore.instance
@@ -263,26 +261,23 @@ class _CreateEchoScreenState extends State<CreateEchoScreen>
         String? audioCoverUrl;
 
         if (_customAudioFile != null) {
-          final audioExt = _customAudioFile!.path.split('.').last;
-          final audioStorageRef = FirebaseStorage.instance
-              .ref('posts/audios/${user.uid}_$ts.$audioExt');
-          final audioUploadTask =
-              await audioStorageRef.putFile(_customAudioFile!).whenComplete(() {});
-          if (audioUploadTask.state != TaskState.success)
-            throw Exception('Audio upload failed');
-          resolvedAudioUrl = await audioStorageRef.getDownloadURL();
+          final audioResult = await MediaService.instance.uploadAudio(
+            _customAudioFile!,
+            folder: 'posts/audios',
+            publicId: '${user.uid}_$ts',
+          );
+          resolvedAudioUrl = audioResult.secureUrl;
 
           audioTitle = _customAudioTitle ??
               (title.isNotEmpty ? title : 'Original audio · $username');
 
           if (_customAudioCoverFile != null) {
-            final coverRef = FirebaseStorage.instance
-                .ref('posts/audio_covers/${user.uid}_$ts.jpg');
-            final coverTask =
-                await coverRef.putFile(_customAudioCoverFile!).whenComplete(() {});
-            if (coverTask.state == TaskState.success) {
-              audioCoverUrl = await coverRef.getDownloadURL();
-            }
+            final coverResult = await MediaService.instance.uploadImage(
+              _customAudioCoverFile!,
+              folder: 'posts/audio_covers',
+              publicId: '${user.uid}_$ts',
+            );
+            audioCoverUrl = coverResult.secureUrl;
           }
           audioCoverUrl ??= thumbnailUrl;
         } else {

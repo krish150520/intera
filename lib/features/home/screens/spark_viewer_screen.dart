@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/custom_avatar.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/services/notification_service.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -292,6 +293,8 @@ class _SparkViewerScreenState extends State<SparkViewerScreen>
             if (pathMatch != null) {
               final storagePath = Uri.decodeComponent(pathMatch.group(1)!);
               await FirebaseStorage.instance.ref(storagePath).delete();
+            } else {
+              await MediaService.instance.deleteMedia(url: mediaUrl);
             }
           } catch (_) {}
         }
@@ -319,6 +322,8 @@ class _SparkViewerScreenState extends State<SparkViewerScreen>
               if (pathMatch != null) {
                 final storagePath = Uri.decodeComponent(pathMatch.group(1)!);
                 await FirebaseStorage.instance.ref(storagePath).delete();
+              } else {
+                await MediaService.instance.deleteMedia(url: spark.mediaUrl);
               }
             } catch (_) {}
           }

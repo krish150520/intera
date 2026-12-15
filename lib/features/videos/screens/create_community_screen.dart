@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/theme/app_theme.dart';
 
 class CreateCommunityScreen extends StatefulWidget {
@@ -52,12 +52,12 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   Future<String?> _uploadStorageAsset(
       File file, String communityId, String childFolder) async {
     try {
-      final ref = FirebaseStorage.instance
-          .ref()
-          .child('communities/$communityId/$childFolder.jpg');
-      final uploadTask =
-          await ref.putFile(file, SettableMetadata(contentType: 'image/jpeg'));
-      return await uploadTask.ref.getDownloadURL();
+      final result = await MediaService.instance.uploadImage(
+        file,
+        folder: 'communities/$communityId',
+        publicId: childFolder,
+      );
+      return result.secureUrl;
     } catch (e) {
       debugPrint('Asset upload error: $e');
       return null;

@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
+import '../../../core/services/media_service.dart';
 import '../../../core/theme/app_theme.dart';
 
 class EditCommunityScreen extends StatefulWidget {
@@ -65,12 +65,12 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
 
   Future<String?> _uploadStorageAsset(File file, String childFolder) async {
     try {
-      final ref = FirebaseStorage.instance
-          .ref()
-          .child('communities/${widget.communityId}/$childFolder.jpg');
-      final task = await ref.putFile(
-          file, SettableMetadata(contentType: 'image/jpeg'));
-      return await task.ref.getDownloadURL();
+      final result = await MediaService.instance.uploadImage(
+        file,
+        folder: 'communities/${widget.communityId}',
+        publicId: '${childFolder}_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      return result.secureUrl;
     } catch (e) {
       return null;
     }
