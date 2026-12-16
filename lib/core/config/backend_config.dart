@@ -12,7 +12,7 @@ class BackendConfig {
 
   static const String baseUrl = String.fromEnvironment(
     'BACKEND_BASE_URL',
-    defaultValue: 'https://api.intera.app',
+    defaultValue: 'https://intera-backend.onrender.com',
   );
 
   /// Opt-in flag for local non-TLS testing only.

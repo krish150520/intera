@@ -13,19 +13,14 @@ class GlassNavItemData {
   });
 }
 
-/// Floating clay-style bottom navigation bar with a split layout:
-/// - Left circular clay button (e.g. Discover)
-/// - Center stadium-pill clay container (e.g. Home, Communities, Tasks)
-/// - Right circular clay button (e.g. Search)
-///
-/// Uses soft opaque gradients, puffy outer shadows, and subtle inner rim
-/// highlights instead of blur-based glassmorphism for crisp, zero-blur 60/120fps
-/// rendering.
+/// Floating clay-style bottom navigation bar:
+/// - Expanded: one unified stadium pill with all tabs (including `+` Create).
+/// - Minimized (on scroll down): shrinks smoothly into ONE single circle
+///   showing the active tab's icon, and expands back on tap or scroll up.
 class FloatingGlassNavBar extends StatelessWidget {
-  /// Ordered list of 5 items:
-  /// `[0]` = left circular button, `[1..3]` = middle pill, `[4]` = right circular button.
   final List<GlassNavItemData> items;
   final int currentIndex;
+  final int? actionIndex;
   final bool isMinimized;
   final bool isHiddenForKeyboard;
   final bool reduceMotion;
@@ -42,6 +37,7 @@ class FloatingGlassNavBar extends StatelessWidget {
     required this.items,
     required this.currentIndex,
     required this.onTap,
+    this.actionIndex,
     this.onExpand,
     this.isMinimized = false,
     this.isHiddenForKeyboard = false,
@@ -51,8 +47,8 @@ class FloatingGlassNavBar extends StatelessWidget {
     required this.primaryColor,
     required this.surfaceColor,
     required this.inactiveColor,
-  }) : assert(items.length >= 3 && items.length <= 5,
-            'FloatingGlassNavBar supports between 3 and 5 tabs.');
+  }) : assert(items.length >= 2 && items.length <= 5,
+            'FloatingGlassNavBar supports between 2 and 5 tabs.');
 
   Duration _duration(int ms) =>
       reduceMotion ? Duration.zero : Duration(milliseconds: ms);
@@ -61,23 +57,18 @@ class FloatingGlassNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaPadding = MediaQuery.paddingOf(context);
 
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark || isDarkMode;
+
     final barHeight = isMinimized ? 52.0 : 64.0;
-    final circleSize = isMinimized ? 52.0 : 64.0;
     const horizontalEdge = 16.0;
     final bottomEdge = mediaPadding.bottom + (isMinimized ? 8.0 : 10.0);
 
-    final leftItem = (isMinimized &&
-            currentIndex >= 0 &&
-            currentIndex < items.length - 1)
-        ? items[currentIndex]
-        : items.first;
-    final rightItem = items.last;
-    final middleItems = items.sublist(1, items.length - 1);
-
-    final activeColor = isDarkMode ? Colors.white : primaryColor;
-    final labelInactiveColor = isDarkMode
-        ? Colors.white.withValues(alpha: 0.78)
-        : const Color(0xFF2B2F4A);
+    final resolvedPrimary = primaryColor;
+    final resolvedSurface = surfaceColor;
+    final activeColor = dark ? colorScheme.onSurface : resolvedPrimary;
+    final labelInactiveColor = inactiveColor;
 
     return AnimatedSlide(
       duration: _duration(200),
@@ -88,89 +79,33 @@ class FloatingGlassNavBar extends StatelessWidget {
         opacity: isHiddenForKeyboard ? 0.0 : 1.0,
         child: IgnorePointer(
           ignoring: isHiddenForKeyboard,
-          child: Padding(
+          child: AnimatedPadding(
+            duration: _duration(220),
+            curve: Curves.easeOutCubic,
             padding: EdgeInsets.only(
               left: mediaPadding.left + horizontalEdge,
               right: mediaPadding.right + horizontalEdge,
               bottom: bottomEdge,
             ),
             child: RepaintBoundary(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Left circular clay button
-                  // (shows Discover when expanded, or the active tab icon when minimized)
-                  _CircularGlassTabButton(
-                    item: leftItem,
-                    selected: isMinimized
-                        ? currentIndex != items.length - 1
-                        : currentIndex == 0,
-                    size: circleSize,
-                    isMinimized: isMinimized,
-                    reduceMotion: reduceMotion,
-                    isDarkMode: isDarkMode,
-                    activeColor: activeColor,
-                    inactiveColor: labelInactiveColor,
-                    primaryColor: primaryColor,
-                    surfaceColor: surfaceColor,
-                    onTap: () {
-                      if (isMinimized && onExpand != null) {
-                        onExpand!();
-                      } else {
-                        onTap(0);
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 10),
-                  // Center clay pill: collapses away when minimized,
-                  // leaving only the two corner circles over the content.
-                  Expanded(
-                    child: IgnorePointer(
-                      ignoring: isMinimized,
-                      child: AnimatedOpacity(
-                        duration: _duration(180),
-                        curve: Curves.easeOutCubic,
-                        opacity: isMinimized ? 0.0 : 1.0,
-                        child: AnimatedScale(
-                          duration: _duration(220),
-                          curve: Curves.easeOutCubic,
-                          scale: isMinimized ? 0.85 : 1.0,
-                          child: _PillGlassTabGroup(
-                            items: middleItems,
-                            selectedMiddleIndex: (currentIndex >= 1 &&
-                                    currentIndex <= items.length - 2)
-                                ? currentIndex - 1
-                                : -1,
-                            height: barHeight,
-                            isMinimized: isMinimized,
-                            reduceMotion: reduceMotion,
-                            isDarkMode: isDarkMode,
-                            activeColor: activeColor,
-                            inactiveColor: labelInactiveColor,
-                            primaryColor: primaryColor,
-                            surfaceColor: surfaceColor,
-                            onTapMiddle: (midIndex) => onTap(midIndex + 1),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  // Right circular clay button (Search)
-                  _CircularGlassTabButton(
-                    item: rightItem,
-                    selected: currentIndex == items.length - 1,
-                    size: circleSize,
-                    isMinimized: isMinimized,
-                    reduceMotion: reduceMotion,
-                    isDarkMode: isDarkMode,
-                    activeColor: activeColor,
-                    inactiveColor: labelInactiveColor,
-                    primaryColor: primaryColor,
-                    surfaceColor: surfaceColor,
-                    onTap: () => onTap(items.length - 1),
-                  ),
-                ],
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1.0,
+                child: _PillGlassTabGroup(
+                  items: items,
+                  selectedIndex: currentIndex,
+                  actionIndex: actionIndex,
+                  height: barHeight,
+                  isMinimized: isMinimized,
+                  reduceMotion: reduceMotion,
+                  isDarkMode: dark,
+                  activeColor: activeColor,
+                  inactiveColor: labelInactiveColor,
+                  primaryColor: resolvedPrimary,
+                  surfaceColor: resolvedSurface,
+                  onExpand: onExpand,
+                  onTap: onTap,
+                ),
               ),
             ),
           ),
@@ -205,10 +140,10 @@ class _GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final topColor = isDarkMode
         ? Color.lerp(surfaceColor, Colors.white, 0.08)!
-        : const Color(0xFFFFFFFF);
+        : Color.lerp(surfaceColor, Colors.white, 0.65)!;
     final bottomColor = isDarkMode
         ? Color.lerp(surfaceColor, Colors.black, 0.14)!
-        : const Color(0xFFEFF2FA);
+        : Color.lerp(surfaceColor, const Color(0xFFDCE3F5), 0.45)!;
 
     final rimColor = isDarkMode
         ? Colors.white.withValues(alpha: 0.10)
@@ -254,100 +189,10 @@ class _GlassSurface extends StatelessWidget {
   }
 }
 
-class _CircularGlassTabButton extends StatelessWidget {
-  final GlassNavItemData item;
-  final bool selected;
-  final double size;
-  final bool isMinimized;
-  final bool reduceMotion;
-  final bool isDarkMode;
-  final Color activeColor;
-  final Color inactiveColor;
-  final Color primaryColor;
-  final Color surfaceColor;
-  final VoidCallback onTap;
-
-  const _CircularGlassTabButton({
-    required this.item,
-    required this.selected,
-    required this.size,
-    required this.isMinimized,
-    required this.reduceMotion,
-    required this.isDarkMode,
-    required this.activeColor,
-    required this.inactiveColor,
-    required this.primaryColor,
-    required this.surfaceColor,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
-
-    return _GlassSurface(
-      borderRadius: BorderRadius.circular(size / 2),
-      width: size,
-      height: size,
-      isDarkMode: isDarkMode,
-      surfaceColor: surfaceColor,
-      duration: duration,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (selected)
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(5),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isDarkMode
-                          ? [
-                              primaryColor.withValues(alpha: 0.36),
-                              primaryColor.withValues(alpha: 0.18),
-                            ]
-                          : [
-                              const Color(0xFFF3F0FF),
-                              primaryColor.withValues(alpha: 0.16),
-                            ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withValues(
-                          alpha: isDarkMode ? 0.25 : 0.14,
-                        ),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          _GlassNavItem(
-            item: item,
-            selected: selected,
-            isMinimized: isMinimized,
-            reduceMotion: reduceMotion,
-            activeColor: activeColor,
-            inactiveColor: inactiveColor,
-            onTap: onTap,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PillGlassTabGroup extends StatelessWidget {
   final List<GlassNavItemData> items;
-  final int selectedMiddleIndex;
+  final int selectedIndex;
+  final int? actionIndex;
   final double height;
   final bool isMinimized;
   final bool reduceMotion;
@@ -356,11 +201,13 @@ class _PillGlassTabGroup extends StatelessWidget {
   final Color inactiveColor;
   final Color primaryColor;
   final Color surfaceColor;
-  final ValueChanged<int> onTapMiddle;
+  final ValueChanged<int> onTap;
+  final VoidCallback? onExpand;
 
   const _PillGlassTabGroup({
     required this.items,
-    required this.selectedMiddleIndex,
+    required this.selectedIndex,
+    required this.actionIndex,
     required this.height,
     required this.isMinimized,
     required this.reduceMotion,
@@ -369,7 +216,8 @@ class _PillGlassTabGroup extends StatelessWidget {
     required this.inactiveColor,
     required this.primaryColor,
     required this.surfaceColor,
-    required this.onTapMiddle,
+    required this.onTap,
+    required this.onExpand,
   });
 
   Duration _duration(int ms) =>
@@ -377,86 +225,285 @@ class _PillGlassTabGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _GlassSurface(
-      borderRadius: BorderRadius.circular(height / 2),
-      width: double.infinity,
-      height: height,
-      isDarkMode: isDarkMode,
-      surfaceColor: surfaceColor,
-      duration: _duration(220),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final slotWidth = constraints.maxWidth / items.length;
-          final showIndicator = selectedMiddleIndex >= 0;
-          final indicatorWidth = (slotWidth - 8).clamp(48.0, 96.0);
-          final indicatorHeight = height - 10;
-          final leftOffset = showIndicator
-              ? (slotWidth * selectedMiddleIndex) +
-                  (slotWidth - indicatorWidth) / 2
-              : 0.0;
+    final activeItem = (selectedIndex >= 0 && selectedIndex < items.length)
+        ? items[selectedIndex]
+        : items.first;
 
-          return Stack(
-            children: [
-              AnimatedPositioned(
-                duration: _duration(260),
-                curve: Curves.easeOutCubic,
-                left: leftOffset,
-                top: 5,
-                width: indicatorWidth,
-                height: indicatorHeight,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: _duration(150),
-                    opacity: showIndicator ? 1.0 : 0.0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: isDarkMode
-                              ? [
-                                  primaryColor.withValues(alpha: 0.36),
-                                  primaryColor.withValues(alpha: 0.18),
-                                ]
-                              : [
-                                  const Color(0xFFF3F0FF),
-                                  primaryColor.withValues(alpha: 0.16),
-                                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final targetWidth = isMinimized ? 52.0 : constraints.maxWidth;
+
+        return _GlassSurface(
+          borderRadius: BorderRadius.circular(height / 2),
+          width: targetWidth,
+          height: height,
+          isDarkMode: isDarkMode,
+          surfaceColor: surfaceColor,
+          duration: _duration(240),
+          child: isMinimized
+              ? Semantics(
+                  label: 'Expand navigation (${activeItem.label})',
+                  button: true,
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (onExpand != null) {
+                          onExpand!();
+                        } else {
+                          onTap(selectedIndex);
+                        }
+                      },
+                      child: Center(
+                        child: Icon(
+                          activeItem.activeIcon,
+                          size: 22,
+                          color: activeColor,
                         ),
-                        borderRadius:
-                            BorderRadius.circular(indicatorHeight / 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: primaryColor.withValues(
-                              alpha: isDarkMode ? 0.25 : 0.14,
-                            ),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                     ),
                   ),
+                )
+              : LayoutBuilder(
+                  builder: (context, innerConstraints) {
+                    final slotWidth = innerConstraints.maxWidth / items.length;
+                    final showIndicator = selectedIndex >= 0 &&
+                        selectedIndex < items.length &&
+                        selectedIndex != actionIndex;
+                    final indicatorWidth = (slotWidth - 8).clamp(48.0, 96.0);
+                    final indicatorHeight = height - 10;
+                    final leftOffset = showIndicator
+                        ? (slotWidth * selectedIndex) +
+                            (slotWidth - indicatorWidth) / 2
+                        : 0.0;
+
+                    return Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: _duration(260),
+                          curve: Curves.easeOutCubic,
+                          left: leftOffset,
+                          top: 5,
+                          width: indicatorWidth,
+                          height: indicatorHeight,
+                          child: IgnorePointer(
+                            child: AnimatedOpacity(
+                              duration: _duration(150),
+                              opacity: showIndicator ? 1.0 : 0.0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: isDarkMode
+                                        ? [
+                                            primaryColor.withValues(alpha: 0.36),
+                                            primaryColor.withValues(alpha: 0.18),
+                                          ]
+                                        : [
+                                            Color.lerp(surfaceColor,
+                                                primaryColor, 0.08)!,
+                                            primaryColor.withValues(alpha: 0.16),
+                                          ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                      indicatorHeight / 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: primaryColor.withValues(
+                                        alpha: isDarkMode ? 0.25 : 0.14,
+                                      ),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: List.generate(items.length, (i) {
+                            if (i == actionIndex) {
+                              return Expanded(
+                                child: _ClayCreateNavItem(
+                                  label: items[i].label,
+                                  reduceMotion: reduceMotion,
+                                  primaryColor: primaryColor,
+                                  inactiveColor: inactiveColor,
+                                  isDarkMode: isDarkMode,
+                                  onTap: () => onTap(i),
+                                ),
+                              );
+                            }
+                            return Expanded(
+                              child: _GlassNavItem(
+                                item: items[i],
+                                selected: selectedIndex == i,
+                                isMinimized: false,
+                                reduceMotion: reduceMotion,
+                                activeColor: activeColor,
+                                inactiveColor: inactiveColor,
+                                onTap: () => onTap(i),
+                              ),
+                            );
+                          }),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _ClayCreateNavItem extends StatefulWidget {
+  final String label;
+  final bool reduceMotion;
+  final Color primaryColor;
+  final Color inactiveColor;
+  final bool isDarkMode;
+  final VoidCallback onTap;
+
+  const _ClayCreateNavItem({
+    required this.label,
+    required this.reduceMotion,
+    required this.primaryColor,
+    required this.inactiveColor,
+    required this.isDarkMode,
+    required this.onTap,
+  });
+
+  @override
+  State<_ClayCreateNavItem> createState() => _ClayCreateNavItemState();
+}
+
+class _ClayCreateNavItemState extends State<_ClayCreateNavItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pressController;
+  late final Animation<double> _pressScale;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressController = AnimationController(
+      vsync: this,
+      duration: widget.reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
+      lowerBound: 0.94,
+      upperBound: 1.0,
+      value: 1.0,
+    );
+    _pressScale = _pressController;
+  }
+
+  @override
+  void didUpdateWidget(covariant _ClayCreateNavItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reduceMotion != widget.reduceMotion) {
+      _pressController.duration = widget.reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 150);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pressController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.label,
+      button: true,
+      child: ExcludeSemantics(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) {
+              if (!widget.reduceMotion) {
+                _pressController.animateTo(0.94, curve: Curves.easeOutCubic);
+              }
+            },
+            onTapUp: (_) {
+              if (!widget.reduceMotion) {
+                _pressController.animateTo(1.0, curve: Curves.easeOutCubic);
+              }
+              widget.onTap();
+            },
+            onTapCancel: () {
+              if (!widget.reduceMotion) {
+                _pressController.animateTo(1.0, curve: Curves.easeOutCubic);
+              }
+            },
+            child: Center(
+              child: ScaleTransition(
+                scale: widget.reduceMotion
+                    ? const AlwaysStoppedAnimation(1.0)
+                    : _pressScale,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.lerp(widget.primaryColor, Colors.white, 0.18)!,
+                            widget.primaryColor,
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: widget.primaryColor.withValues(
+                              alpha: widget.isDarkMode ? 0.42 : 0.28,
+                            ),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, left: 4, right: 4),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 10,
+                            height: 1.1,
+                            fontWeight: FontWeight.w600,
+                            color: widget.inactiveColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Row(
-                children: List.generate(items.length, (i) {
-                  return Expanded(
-                    child: _GlassNavItem(
-                      item: items[i],
-                      selected: selectedMiddleIndex == i,
-                      isMinimized: isMinimized,
-                      reduceMotion: reduceMotion,
-                      activeColor: activeColor,
-                      inactiveColor: inactiveColor,
-                      onTap: () => onTapMiddle(i),
-                    ),
-                  );
-                }),
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+        ),
       ),
     );
   }

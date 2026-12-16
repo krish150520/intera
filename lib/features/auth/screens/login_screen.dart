@@ -24,31 +24,13 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _identifierController.addListener(_onEmailChanged);
   }
 
   @override
   void dispose() {
-    _identifierController.removeListener(_onEmailChanged);
     _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
-  }
-
-  void _onEmailChanged() {
-    final email = _identifierController.text.trim();
-    if (email.isNotEmpty && email.contains('@')) {
-      SharedPreferences.getInstance().then((prefs) {
-        final pass = prefs.getString('pass_for_$email');
-        if (pass != null && pass.isNotEmpty && mounted) {
-          if (_passwordController.text.isEmpty) {
-            setState(() {
-              _passwordController.text = pass;
-            });
-          }
-        }
-      });
-    }
   }
 
   @override
@@ -57,16 +39,8 @@ class _LoginScreenState extends State<LoginScreen> {
     final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     if (args != null && args.containsKey('prefillEmail')) {
       final email = args['prefillEmail'] ?? '';
-      _identifierController.text = email;
-      if (email.isNotEmpty) {
-        SharedPreferences.getInstance().then((prefs) {
-          final pass = prefs.getString('pass_for_$email');
-          if (pass != null && pass.isNotEmpty && mounted) {
-            setState(() {
-              _passwordController.text = pass;
-            });
-          }
-        });
+      if (email.isNotEmpty && _identifierController.text.isEmpty) {
+        _identifierController.text = email;
       }
     }
   }
@@ -88,7 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await AuthService.instance.ensureUserProfileExists(credentials.user!);
 
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('pass_for_$emailVal', passVal);
+        await prefs.remove('pass_for_$emailVal');
 
         final list = prefs.getStringList('recent_accounts') ?? [];
         list.remove(emailVal);

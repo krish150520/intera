@@ -2,169 +2,261 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isPostAuthor(postData) {
+      return isSignedIn() && (
+        postData.authorId == request.auth.uid ||
+        ('realAuthorId' in postData && postData.realAuthorId == request.auth.uid)
+      );
+    }
+
+    function isDeltaAtMostOne(field) {
+      return !(field in request.resource.data.diff(resource.data).affectedKeys()) || (
+        request.resource.data[field] is int &&
+        request.resource.data[field] >= 0 &&
+        (
+          !(field in resource.data)
+            ? request.resource.data[field] <= 1
+            : (
+                request.resource.data[field] - resource.data[field] <= 1 &&
+                resource.data[field] - request.resource.data[field] <= 1
+              )
+        )
+      );
+    }
+
     // ── Users ─────────────────────────────────────────────────────────────────
     match /users/{userId} {
-      // Anyone logged in can read any user profile
-      allow read: if request.auth != null;
-
-      // The user can create/delete their own document, and update it.
-      // Other authenticated users can only update specific social counters.
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow delete: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null && (
-        request.auth.uid == userId ||
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['followersCount', 'followingCount',
-                    'beautyPoints', 'artPoints', 'funnyPoints'])
+      allow read: if isSignedIn();
+      allow create, delete: if isOwner(userId);
+      allow update: if isSignedIn() && (
+        isOwner(userId) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['followersCount', 'followingCount',
+                      'beautyPoints', 'artPoints', 'funnyPoints']) &&
+          isDeltaAtMostOne('followersCount') &&
+          isDeltaAtMostOne('followingCount') &&
+          isDeltaAtMostOne('beautyPoints') &&
+          isDeltaAtMostOne('artPoints') &&
+          isDeltaAtMostOne('funnyPoints')
+        )
       );
 
-      // Followers / following sub-collections
+      // Only the follower can add/remove themselves in another user's followers list.
       match /followers/{followerId} {
-        allow read, write: if request.auth != null;
+        allow read: if isSignedIn();
+        allow create, update, delete: if isOwner(followerId);
       }
+
+      // Only the account owner can modify who they follow.
       match /following/{followingId} {
-        allow read, write: if request.auth != null;
+        allow read: if isSignedIn();
+        allow create, update, delete: if isOwner(userId);
       }
     }
 
     // ── Posts ─────────────────────────────────────────────────────────────────
     match /posts/{postId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && (
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (
+        request.resource.data.authorId == request.auth.uid ||
+        (
+          request.resource.data.authorId == 'anonymous' &&
+          request.resource.data.realAuthorId == request.auth.uid
+        )
+      ) && (
         !('rewardKarma' in request.resource.data) ||
         request.resource.data.rewardKarma == null ||
-        (request.resource.data.rewardKarma is int && request.resource.data.rewardKarma <= 100)
+        (
+          request.resource.data.rewardKarma is int &&
+          request.resource.data.rewardKarma >= 0 &&
+          request.resource.data.rewardKarma <= 100
+        )
       );
 
-      // Only the author may delete their own post
-      allow delete: if request.auth != null &&
-        resource.data.authorId == request.auth.uid;
+      allow delete: if isPostAuthor(resource.data);
 
-      // The author may update anything.
-      // Any authenticated user may update only interaction/engagement fields.
-      allow update: if request.auth != null && (
-        resource.data.authorId == request.auth.uid ||
+      // Only the post author may mark completion or pick bestAnswer*.
+      // Other authenticated users may only update engagement fields.
+      allow update: if isSignedIn() && (
+        isPostAuthor(resource.data) ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'likeCount', 'likedBy', 'savedBy',
           'reactions', 'beautyCount', 'artCount', 'funnyCount',
-          'commentCount', 'shareCount',
-          'isCompleted', 'bestAnswerCommentId', 'bestAnswerUid'
+          'commentCount', 'shareCount'
         ])
       ) && (
         !('rewardKarma' in request.resource.data) ||
         request.resource.data.rewardKarma == null ||
-        (request.resource.data.rewardKarma is int && request.resource.data.rewardKarma <= 100)
+        (
+          request.resource.data.rewardKarma is int &&
+          request.resource.data.rewardKarma >= 0 &&
+          request.resource.data.rewardKarma <= 100
+        )
       );
-
     }
 
     // ── Comments Collection Group ──────────────────────────────────────────────
     match /{path=**}/comments/{commentId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null &&
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if isSignedIn() &&
         resource.data.authorId == request.auth.uid;
     }
 
-    // Allow post creators/authors to update or delete comments on their posts
+    // Allow post authors to moderate comments on their posts
     match /posts/{postId}/comments/{commentId} {
-      allow update, delete: if request.auth != null && (
+      allow update, delete: if isSignedIn() && (
         resource.data.authorId == request.auth.uid ||
-        get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid ||
-        get(/databases/$(database)/documents/posts/$(postId)).data.realAuthorId == request.auth.uid
+        isPostAuthor(get(/databases/$(database)/documents/posts/$(postId)).data)
       );
     }
 
-    // Allow post creators/authors to update or delete comments on community posts
+    // Allow community post authors to moderate comments on their posts
     match /communities/{communityId}/posts/{postId}/comments/{commentId} {
-      allow update, delete: if request.auth != null && (
+      allow update, delete: if isSignedIn() && (
         resource.data.authorId == request.auth.uid ||
-        get(/databases/$(database)/documents/communities/{communityId}/posts/{postId}).data.authorId == request.auth.uid ||
-        get(/databases/$(database)/documents/communities/{communityId}/posts/{postId}).data.realAuthorId == request.auth.uid
+        isPostAuthor(
+          get(/databases/$(database)/documents/communities/$(communityId)/posts/$(postId)).data
+        )
       );
     }
 
     // ── Notifications ──────────────────────────────────────────────────────────
     match /notifications/{notifId} {
-      // Only the recipient can read or mark as read / delete
-      allow read, update, delete: if request.auth != null &&
+      allow read, update, delete: if isSignedIn() &&
         resource.data.recipientId == request.auth.uid;
-      // Any authenticated user can send a notification to another user
-      allow create: if request.auth != null;
+      allow create: if isSignedIn() && (
+        !('senderId' in request.resource.data) ||
+        request.resource.data.senderId == request.auth.uid
+      );
     }
 
     // ── Karma Transactions ────────────────────────────────────────────────────
     match /karmaTransactions/{txId} {
-      allow read: if request.auth != null && (
+      allow read: if isSignedIn() && (
         resource.data.fromUid == request.auth.uid ||
-        resource.data.toUid   == request.auth.uid
+        resource.data.toUid == request.auth.uid
       );
-      allow create: if request.auth != null;
+      allow create: if isSignedIn() &&
+        request.resource.data.fromUid == request.auth.uid &&
+        request.resource.data.toUid != request.auth.uid &&
+        request.resource.data.amount is int &&
+        request.resource.data.amount > 0 &&
+        request.resource.data.amount <= 100;
+      allow update, delete: if false;
     }
 
     // ── Communities ───────────────────────────────────────────────────────────
     match /communities/{communityId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
-      allow delete: if request.auth != null &&
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.creatorId == request.auth.uid;
+      allow update: if isSignedIn() && (
+        resource.data.creatorId == request.auth.uid ||
+        ('admins' in resource.data && request.auth.uid in resource.data.admins) ||
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['members', 'memberCount', 'pendingRequests'])
+      );
+      allow delete: if isSignedIn() &&
         resource.data.creatorId == request.auth.uid;
 
       match /posts/{postId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null;
-        allow update, delete: if request.auth != null &&
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() &&
+          request.resource.data.authorId == request.auth.uid;
+        allow update, delete: if isSignedIn() &&
           resource.data.authorId == request.auth.uid;
       }
 
       match /chat_messages/{messageId} {
-        allow read, write: if request.auth != null;
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() &&
+          request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isSignedIn() && (
+          resource.data.senderId == request.auth.uid ||
+          get(/databases/$(database)/documents/communities/$(communityId)).data.creatorId == request.auth.uid ||
+          (
+            'admins' in get(/databases/$(database)/documents/communities/$(communityId)).data &&
+            request.auth.uid in get(/databases/$(database)/documents/communities/$(communityId)).data.admins
+          )
+        );
       }
     }
 
     // ── Conversations / Messages ──────────────────────────────────────────────
     match /conversations/{convoId} {
-      allow read, write: if request.auth != null &&
-        (resource == null || request.auth.uid in resource.data.participants);
+      allow read, update, delete: if isSignedIn() &&
+        request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn() &&
+        request.auth.uid in request.resource.data.participants;
 
       match /messages/{messageId} {
-        allow read, write: if request.auth != null;
+        allow read: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convoId)).data.participants;
+        allow create: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convoId)).data.participants &&
+          request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convoId)).data.participants;
       }
     }
 
     // ── Stories (short-lived sparks) ──────────────────────────────────────
     match /stories/{storyId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      allow delete: if request.auth != null &&
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid;
+      allow delete: if isSignedIn() &&
         resource.data.authorId == request.auth.uid;
-      allow update: if request.auth != null && (
+      allow update: if isSignedIn() && (
         resource.data.authorId == request.auth.uid ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewedBy'])
       );
 
       match /replies/{replyId} {
-        allow read, create: if request.auth != null;
-        allow update, delete: if request.auth != null &&
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() &&
+          request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if isSignedIn() &&
           resource.data.senderId == request.auth.uid;
       }
     }
 
     // ── Feedback ──────────────────────────────────────────────────────────────
     match /feedback/{feedbackId} {
-      allow create: if request.auth != null;
+      allow create: if isSignedIn();
     }
 
     // ── Audios ────────────────────────────────────────────────────────────────
     match /audios/{audioId} {
-      allow read: if request.auth != null;
-      allow create, update: if request.auth != null;
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update: if isSignedIn() && (
+        resource.data.authorId == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['echoCount'])
+      );
     }
 
     // ── Tags ──────────────────────────────────────────────────────────────────
     match /tags/{tagId} {
-      allow read: if request.auth != null;
-      allow create, update: if request.auth != null;
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+    }
+
+    // ── Server-only Media Ownership Registry ──────────────────────────────────
+    match /media_assets/{assetId} {
+      allow read, write: if false;
     }
   }
 }

@@ -124,8 +124,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
         final prefs = await SharedPreferences.getInstance();
         final emailVal = _emailController.text.trim();
-        final passVal = _passwordController.text;
-        await prefs.setString('pass_for_$emailVal', passVal);
+        await prefs.remove('pass_for_$emailVal');
 
         final list = prefs.getStringList('recent_accounts') ?? [];
         list.remove(emailVal);

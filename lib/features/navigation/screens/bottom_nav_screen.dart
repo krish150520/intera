@@ -1,12 +1,14 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/strings.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../create/screens/create_post_screen.dart';
 import '../../home/screens/home_feed_screen.dart';
 import '../../home/screens/pinterest_feed_screen.dart';
-import '../../search/screens/search_screen.dart';
 import '../../videos/screens/communities_screen.dart';
 import '../../tasks/screens/task_screen.dart';
 import '../widgets/floating_glass_nav_bar.dart';
@@ -23,11 +25,11 @@ import '../../../core/services/notification_service.dart';
 class BottomNavScreen extends StatefulWidget {
   const BottomNavScreen({super.key});
 
-  static const int discoverIndex = 0;
-  static const int homeIndex = 1;
-  static const int communitiesIndex = 2;
-  static const int tasksIndex = 3;
-  static const int searchIndex = 4;
+  static const int homeIndex = 0;
+  static const int discoverIndex = 1;
+  static const int createIndex = 2;
+  static const int communitiesIndex = 3;
+  static const int tasksIndex = 4;
 
   static final ValueNotifier<int> indexNotifier = ValueNotifier<int>(homeIndex);
 
@@ -55,14 +57,19 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
 
   final List<GlassNavItemData> _items = const [
     GlassNavItemData(
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: AppStrings.home,
+    ),
+    GlassNavItemData(
       icon: Icons.explore_outlined,
       activeIcon: Icons.explore,
       label: 'Discover',
     ),
     GlassNavItemData(
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-      label: AppStrings.home,
+      icon: Icons.add_rounded,
+      activeIcon: Icons.add_rounded,
+      label: AppStrings.create,
     ),
     GlassNavItemData(
       icon: Icons.people_outline_rounded,
@@ -74,25 +81,18 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
       activeIcon: Icons.assignment_turned_in_rounded,
       label: 'Tasks',
     ),
-    GlassNavItemData(
-      icon: Icons.search_rounded,
-      activeIcon: Icons.search_rounded,
-      label: 'Search',
-    ),
   ];
 
   Widget _buildTabRoot(int index) {
     switch (index) {
-      case BottomNavScreen.discoverIndex:
-        return const PinterestFeedScreen();
       case BottomNavScreen.homeIndex:
         return const HomeFeedScreen();
+      case BottomNavScreen.discoverIndex:
+        return const PinterestFeedScreen();
       case BottomNavScreen.communitiesIndex:
         return const CommunitiesScreen();
       case BottomNavScreen.tasksIndex:
         return const HelpRequestScreen();
-      case BottomNavScreen.searchIndex:
-        return const SearchScreen();
       default:
         return const HomeFeedScreen();
     }
@@ -180,6 +180,11 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
     if (mounted) {
       final newIndex = BottomNavScreen.indexNotifier.value;
       if (newIndex < 0 || newIndex >= _items.length) return;
+      if (newIndex == BottomNavScreen.createIndex) {
+        BottomNavScreen.indexNotifier.value = _currentIndex;
+        _showCreateBottomSheet();
+        return;
+      }
       setState(() {
         _visitedTabs.add(newIndex);
         _currentIndex = newIndex;
@@ -243,6 +248,12 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
   }
 
   void _onTap(int index) {
+    if (index == BottomNavScreen.createIndex) {
+      HapticFeedback.selectionClick();
+      _setBarMinimized(false);
+      _showCreateBottomSheet();
+      return;
+    }
     if (index == _currentIndex) {
       _setBarMinimized(false);
       // Native convention: tapping the active tab pops its nested stack to root.
@@ -252,6 +263,37 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
     HapticFeedback.selectionClick();
     _setBarMinimized(false);
     BottomNavScreen.indexNotifier.value = index;
+  }
+
+  void _showCreateBottomSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return _CreateOptionsSheet(
+          onSelectMedia: (file, isVideo) {
+            Navigator.of(sheetCtx).pop();
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => CreatePostScreen(
+                  initialMediaFile: file,
+                  isVideo: isVideo,
+                ),
+              ),
+            );
+          },
+          onSelectText: () {
+            Navigator.of(sheetCtx).pop();
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const CreatePostScreen(),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   bool get _activeTabCanPop =>
@@ -320,19 +362,23 @@ class _BottomNavScreenState extends State<BottomNavScreen> {
         ),
         // Set resizeToAvoidBottomInset to false to prevent navigation bar jumping with keyboard
         resizeToAvoidBottomInset: false,
-        bottomNavigationBar: FloatingGlassNavBar(
-          items: _items,
-          currentIndex: _currentIndex,
-          isMinimized: _isBarMinimized,
-          isHiddenForKeyboard: isKeyboardOpen,
-          reduceMotion: reduceMotion,
-          isDarkMode: context.isDarkMode,
-          primaryColor: c.primary,
-          surfaceColor: c.surface,
-          inactiveColor: c.textDim,
-          onTap: _onTap,
-          onExpand: () => _setBarMinimized(false),
-        ),
+        // Hide bottom nav on pushed sub-routes (e.g. Story Create, Messages, Post Detail)
+        bottomNavigationBar: _activeTabCanPop
+            ? null
+            : FloatingGlassNavBar(
+                items: _items,
+                currentIndex: _currentIndex,
+                actionIndex: BottomNavScreen.createIndex,
+                isMinimized: _isBarMinimized,
+                isHiddenForKeyboard: isKeyboardOpen,
+                reduceMotion: reduceMotion,
+                isDarkMode: context.isDarkMode,
+                primaryColor: c.primary,
+                surfaceColor: c.surface,
+                inactiveColor: c.textDim,
+                onTap: _onTap,
+                onExpand: () => _setBarMinimized(false),
+              ),
       ),
     );
   }
@@ -359,4 +405,150 @@ class _TabNavigatorObserver extends NavigatorObserver {
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
       _notify();
+}
+
+class _CreateOptionsSheet extends StatelessWidget {
+  final void Function(File file, bool isVideo) onSelectMedia;
+  final VoidCallback onSelectText;
+
+  const _CreateOptionsSheet({
+    required this.onSelectMedia,
+    required this.onSelectText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final picker = ImagePicker();
+
+    Future<void> pick(ImageSource source, bool isVideo) async {
+      final file = isVideo
+          ? await picker.pickVideo(source: source)
+          : await picker.pickImage(source: source);
+      if (file != null) {
+        onSelectMedia(File(file.path), isVideo);
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 24,
+            offset: const Offset(0, -8),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.only(
+        top: 10,
+        left: 24,
+        right: 24,
+        bottom: MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: c.border,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                icon: Icon(Icons.close_rounded, color: c.textMuted),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              Text(
+                'Start creating now',
+                style: TextStyle(
+                  color: c.textHi,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(width: 48),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _CreateOptionTile(
+                icon: Icons.photo_library_outlined,
+                label: 'Photo',
+                onTap: () => pick(ImageSource.gallery, false),
+              ),
+              _CreateOptionTile(
+                icon: Icons.video_library_outlined,
+                label: 'Video',
+                onTap: () => pick(ImageSource.gallery, true),
+              ),
+              _CreateOptionTile(
+                icon: Icons.camera_alt_outlined,
+                label: 'Camera',
+                onTap: () => pick(ImageSource.camera, false),
+              ),
+              _CreateOptionTile(
+                icon: Icons.article_outlined,
+                label: 'Text Post',
+                onTap: onSelectText,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreateOptionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _CreateOptionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: c.primary.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: c.primary, size: 24),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: c.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
