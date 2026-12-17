@@ -181,7 +181,7 @@ class MediaService {
 
     try {
       final response = await _httpClient
-          .delete(
+          .post(
             BackendConfig.deleteUri,
             headers: {
               'Authorization': 'Bearer $token',

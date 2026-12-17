@@ -1097,7 +1097,12 @@ class _ProfileContentList extends StatelessWidget {
   final String targetType;
   const _ProfileContentList({required this.authorId, required this.targetType});
 
-  void _confirmAndPurgePost(BuildContext context, String docId, String? mediaUrl) {
+  void _confirmAndPurgePost(
+    BuildContext context,
+    String docId,
+    String? mediaUrl, {
+    String? thumbnailUrl,
+  }) {
     final c = context.appColors;
     showDialog(
       context: context,
@@ -1111,11 +1116,13 @@ class _ProfileContentList extends StatelessWidget {
             onPressed: () async {
               Navigator.pop(dialogCtx);
               try {
-                if (mediaUrl != null && mediaUrl.isNotEmpty) {
-                  if (mediaUrl.contains('firebase')) {
-                    try { await FirebaseStorage.instance.refFromURL(mediaUrl).delete(); } catch (_) {}
-                  } else {
-                    try { await MediaService.instance.deleteMedia(url: mediaUrl); } catch (_) {}
+                for (final url in [mediaUrl, thumbnailUrl]) {
+                  if (url != null && url.isNotEmpty) {
+                    if (url.contains('firebase')) {
+                      try { await FirebaseStorage.instance.refFromURL(url).delete(); } catch (_) {}
+                    } else {
+                      try { await MediaService.instance.deleteMedia(url: url); } catch (_) {}
+                    }
                   }
                 }
                 await FirebaseFirestore.instance.collection('posts').doc(docId).delete();
@@ -1175,7 +1182,12 @@ class _ProfileContentList extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: GestureDetector(
-                  onLongPress: () => _confirmAndPurgePost(context, doc.id, data['mediaUrl']),
+                  onLongPress: () => _confirmAndPurgePost(
+                    context,
+                    doc.id,
+                    data['imageUrl'] ?? data['mediaUrl'],
+                    thumbnailUrl: data['videoThumbnailUrl'],
+                  ),
                   child: PostCard(
                     post: post,
                     heroTag: 'my_profile_post_${post.id}',

@@ -27,6 +27,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   
   bool _isLoading = true; // Block UI inputs while fetching initial data
   bool _isSaving = false;  // Show overlay loading spinner during save operations
+  String? _initialAvatarUrl;
   String? _currentAvatarUrl;
   File? _selectedImageFile;
   final ImagePicker _picker = ImagePicker();
@@ -71,6 +72,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           _bioController.text = data['bio'] ?? '';
           _hobbies = List<String>.from(data['hobbies'] ?? data['skills'] ?? []);
           _currentAvatarUrl = data['avatarUrl'] ?? user.photoURL;
+          _initialAvatarUrl = _currentAvatarUrl;
           _isLoading = false;
         });
       } else if (mounted) {
@@ -80,6 +82,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           _usernameController.text = '';
           _initialUsername = '';
           _currentAvatarUrl = user.photoURL;
+          _initialAvatarUrl = _currentAvatarUrl;
           _isLoading = false;
         });
       }
@@ -266,6 +269,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       String? finalAvatarUrl = _currentAvatarUrl;
+      String? urlToDelete;
 
       // 1. Media Pipeline: Process profile photo uploads if a new file is staged
       if (_selectedImageFile != null) {
@@ -276,6 +280,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           publicId: 'avatar_${DateTime.now().millisecondsSinceEpoch}',
         );
         finalAvatarUrl = uploadResult.secureUrl;
+        if (_initialAvatarUrl != null &&
+            _initialAvatarUrl!.isNotEmpty &&
+            _initialAvatarUrl != finalAvatarUrl) {
+          urlToDelete = _initialAvatarUrl;
+        }
 
         // Sync with local core FirebaseAuth instance profile settings state
         step = "Syncing profile image URL to Firebase Auth";
@@ -285,18 +294,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         // Clear photo URL in Firebase Auth
         step = "Clearing profile image in Firebase Auth";
         await user.updatePhotoURL(null);
-
-        // Delete from Storage if it exists
-        step = "Deleting profile image from Storage";
-        try {
-          final storageRef = FirebaseStorage.instance
-              .ref()
-              .child('profile_pictures/${user.uid}/avatar.jpg');
-          await storageRef.delete();
-        } catch (e) {
-          // If the file does not exist, ignore the exception
-          debugPrint('Storage delete ignored: $e');
-        }
+        urlToDelete = _initialAvatarUrl;
       }
 
       // Update native client displayName settings
@@ -325,6 +323,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           .collection('users')
           .doc(user.uid)
           .set(updatedProfilePayload, SetOptions(merge: true));
+
+      if (urlToDelete != null && urlToDelete.isNotEmpty) {
+        if (urlToDelete.contains('firebase')) {
+          try {
+            await FirebaseStorage.instance.refFromURL(urlToDelete).delete();
+          } catch (_) {}
+        } else {
+          try {
+            await MediaService.instance.deleteMedia(url: urlToDelete);
+          } catch (_) {}
+        }
+      }
 
       // 3. Propagate updates to user's posts in Firestore
       step = "Querying user's posts";

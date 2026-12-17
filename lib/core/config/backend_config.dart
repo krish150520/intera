@@ -69,7 +69,7 @@ class BackendConfig {
 
   static Uri get uploadUri => Uri.parse('$_normalizedBaseUrl/api/v1/media/upload');
 
-  static Uri get deleteUri => Uri.parse('$_normalizedBaseUrl/api/v1/media');
+  static Uri get deleteUri => Uri.parse('$_normalizedBaseUrl/api/v1/media/delete');
 
   static Uri get healthUri => Uri.parse('$_normalizedBaseUrl/api/v1/health');
 

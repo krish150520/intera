@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/services/media_service.dart';
 import '../../../shared/models/post_model.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/custom_avatar.dart';
@@ -1490,44 +1490,53 @@ class _MediaHelpPostCard extends StatelessWidget {
           ),
           TextButton(
             onPressed: () async {
+              final rootNavigator = Navigator.of(context, rootNavigator: true);
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(dialogCtx);
+
+              showDialog(
+                context: context,
+                useRootNavigator: true,
+                barrierDismissible: false,
+                builder: (_) => const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              );
+
               try {
-                // Show loading indicator
-                showDialog(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (loadingCtx) => const Center(
-                    child: CircularProgressIndicator(),
+                for (final url in [post.imageUrl, post.videoThumbnailUrl]) {
+                  if (url != null && url.isNotEmpty && !url.contains('firebase')) {
+                    try {
+                      await MediaService.instance.deleteMedia(url: url);
+                    } catch (_) {}
+                  }
+                }
+
+                await FirebaseFirestore.instance
+                    .collection('posts')
+                    .doc(post.id)
+                    .delete();
+
+                if (rootNavigator.canPop()) {
+                  rootNavigator.pop();
+                }
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Post deleted successfully.'),
+                    behavior: SnackBarBehavior.floating,
                   ),
                 );
-
-                // Force refresh ID token to ensure it is fresh and sent with the callable request
-                await FirebaseAuth.instance.currentUser?.getIdToken(true);
-
-                await FirebaseFunctions.instanceFor(region: 'us-central1')
-                    .httpsCallable('deletePost')
-                    .call({'postId': post.id});
-
-                if (context.mounted) {
-                  Navigator.pop(context); // Dismiss loading indicator
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Help request deleted successfully.'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
               } catch (e) {
-                if (context.mounted) {
-                  Navigator.pop(context); // Dismiss loading indicator
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Failed to delete: $e'),
-                      backgroundColor: Colors.redAccent,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
+                if (rootNavigator.canPop()) {
+                  rootNavigator.pop();
                 }
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to delete: $e'),
+                    backgroundColor: Colors.redAccent,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
               }
             },
             child: const Text(

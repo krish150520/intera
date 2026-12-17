@@ -178,7 +178,7 @@ void main() {
       );
 
       expect(deleted, isTrue);
-      expect(method, 'DELETE');
+      expect(method, 'POST');
       expect(requestedUri, BackendConfig.deleteUri);
       expect(authHeader, 'Bearer test-firebase-jwt');
     });

@@ -466,6 +466,7 @@ class _EchoPlayerItemState extends State<_EchoPlayerItem>
     );
 
     try {
+      final oldCoverUrl = _currentCoverUrl;
       final ts = DateTime.now().millisecondsSinceEpoch;
       final result = await MediaService.instance.uploadImage(
         File(file.path),
@@ -478,6 +479,15 @@ class _EchoPlayerItemState extends State<_EchoPlayerItem>
           .collection('posts')
           .doc(widget.post.id)
           .update({'videoThumbnailUrl': url});
+
+      if (oldCoverUrl != null &&
+          oldCoverUrl.isNotEmpty &&
+          oldCoverUrl != url &&
+          !oldCoverUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldCoverUrl);
+        } catch (_) {}
+      }
 
       if (mounted) {
         setState(() {
@@ -498,10 +508,19 @@ class _EchoPlayerItemState extends State<_EchoPlayerItem>
 
   Future<void> _removeCover() async {
     try {
+      final oldCoverUrl = _currentCoverUrl;
       await FirebaseFirestore.instance
           .collection('posts')
           .doc(widget.post.id)
           .update({'videoThumbnailUrl': FieldValue.delete()});
+
+      if (oldCoverUrl != null &&
+          oldCoverUrl.isNotEmpty &&
+          !oldCoverUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldCoverUrl);
+        } catch (_) {}
+      }
 
       if (mounted) {
         setState(() {

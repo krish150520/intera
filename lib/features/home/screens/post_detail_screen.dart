@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:video_player/video_player.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'dart:io';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/media_service.dart';
@@ -345,38 +344,50 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
           TextButton(
             onPressed: () async {
+              final rootNavigator = Navigator.of(context, rootNavigator: true);
+              final tabNavigator = Navigator.of(context);
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(dialogCtx);
               try {
                 // Show loading indicator
                 showDialog(
                   context: context,
+                  useRootNavigator: true,
                   barrierDismissible: false,
                   builder: (loadingCtx) => const Center(
                     child: CircularProgressIndicator(),
                   ),
                 );
 
-                // Force refresh ID token to ensure it is fresh and sent with the callable request
-                await FirebaseAuth.instance.currentUser?.getIdToken(true);
+                for (final url in [post.imageUrl, post.videoThumbnailUrl]) {
+                  if (url != null && url.isNotEmpty && !url.contains('firebase')) {
+                    try {
+                      await MediaService.instance.deleteMedia(url: url);
+                    } catch (_) {}
+                  }
+                }
 
-                await FirebaseFunctions.instanceFor(region: 'us-central1')
-                    .httpsCallable('deletePost')
-                    .call({'postId': post.id});
+                await FirebaseFirestore.instance
+                    .collection('posts')
+                    .doc(post.id)
+                    .delete();
 
-                if (mounted) {
-                  Navigator.pop(context); // Dismiss loading indicator
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Post deleted successfully.'), behavior: SnackBarBehavior.floating),
-                  );
-                  Navigator.of(context).pop();
+                if (rootNavigator.canPop()) {
+                  rootNavigator.pop();
+                }
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Post deleted successfully.'), behavior: SnackBarBehavior.floating),
+                );
+                if (tabNavigator.canPop()) {
+                  tabNavigator.pop();
                 }
               } catch (e) {
-                if (mounted) {
-                  Navigator.pop(context); // Dismiss loading indicator
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to delete: $e'), backgroundColor: Colors.redAccent, behavior: SnackBarBehavior.floating),
-                  );
+                if (rootNavigator.canPop()) {
+                  rootNavigator.pop();
                 }
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Failed to delete: $e'), backgroundColor: Colors.redAccent, behavior: SnackBarBehavior.floating),
+                );
               }
             },
             child: const Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w700)),
@@ -1034,6 +1045,11 @@ class _EditCoverButtonState extends State<_EditCoverButton> {
     setState(() => _isLoading = true);
 
     try {
+      final postDoc = await FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.postId)
+          .get();
+      final oldCoverUrl = postDoc.data()?['videoThumbnailUrl'] as String?;
       final ts = DateTime.now().millisecondsSinceEpoch;
       final result = await MediaService.instance.uploadImage(
         File(file.path),
@@ -1046,6 +1062,15 @@ class _EditCoverButtonState extends State<_EditCoverButton> {
           .collection('posts')
           .doc(widget.postId)
           .update({'videoThumbnailUrl': url});
+
+      if (oldCoverUrl != null &&
+          oldCoverUrl.isNotEmpty &&
+          oldCoverUrl != url &&
+          !oldCoverUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldCoverUrl);
+        } catch (_) {}
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1066,10 +1091,24 @@ class _EditCoverButtonState extends State<_EditCoverButton> {
   Future<void> _removeCover() async {
     setState(() => _isLoading = true);
     try {
+      final postDoc = await FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.postId)
+          .get();
+      final oldCoverUrl = postDoc.data()?['videoThumbnailUrl'] as String?;
+
       await FirebaseFirestore.instance
           .collection('posts')
           .doc(widget.postId)
           .update({'videoThumbnailUrl': FieldValue.delete()});
+
+      if (oldCoverUrl != null &&
+          oldCoverUrl.isNotEmpty &&
+          !oldCoverUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldCoverUrl);
+        } catch (_) {}
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

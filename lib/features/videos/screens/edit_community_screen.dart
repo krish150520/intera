@@ -88,12 +88,15 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
 
     setState(() => _isUpdating = true);
     try {
+      final oldAvatarUrl = widget.currentData['avatarUrl'] as String?;
+      final oldBannerUrl = widget.currentData['bannerUrl'] as String?;
+
       final avatarUrl = _avatarFile != null
           ? await _uploadStorageAsset(_avatarFile!, 'avatar')
-          : widget.currentData['avatarUrl'];
+          : oldAvatarUrl;
       final bannerUrl = _bannerFile != null
           ? await _uploadStorageAsset(_bannerFile!, 'banner')
-          : widget.currentData['bannerUrl'];
+          : oldBannerUrl;
 
       await FirebaseFirestore.instance
           .collection('communities')
@@ -105,6 +108,25 @@ class _EditCommunityScreenState extends State<EditCommunityScreen> {
         'avatarUrl':   avatarUrl ?? '',
         'bannerUrl':   bannerUrl ?? '',
       });
+
+      if (_avatarFile != null &&
+          oldAvatarUrl != null &&
+          oldAvatarUrl.isNotEmpty &&
+          oldAvatarUrl != avatarUrl &&
+          !oldAvatarUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldAvatarUrl);
+        } catch (_) {}
+      }
+      if (_bannerFile != null &&
+          oldBannerUrl != null &&
+          oldBannerUrl.isNotEmpty &&
+          oldBannerUrl != bannerUrl &&
+          !oldBannerUrl.contains('firebase')) {
+        try {
+          await MediaService.instance.deleteMedia(url: oldBannerUrl);
+        } catch (_) {}
+      }
 
       if (!mounted) return;
       _snack('Community updated!', color: context.appColors.success);
